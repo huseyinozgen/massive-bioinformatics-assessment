@@ -1,0 +1,11 @@
+name: longread-qc
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - snakemake-minimal=8.*
+  - pandas
+  - matplotlib
+  - nanoplot
+  - pigz

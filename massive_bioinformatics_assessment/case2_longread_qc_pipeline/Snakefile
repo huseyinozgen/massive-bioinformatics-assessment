@@ -1,0 +1,77 @@
+import os
+
+configfile: "config.yaml"
+
+FASTQ = config.get("fastq")
+OUTDIR = config.get("outdir", "results")
+
+rule all:
+    input:
+        os.path.join(OUTDIR, "nanoplot", "NanoPlot-report.html"),
+        os.path.join(OUTDIR, "metrics", "read_metrics.csv"),
+        os.path.join(OUTDIR, "plots", "gc_content_hist.png"),
+        os.path.join(OUTDIR, "plots", "read_length_hist.png"),
+        os.path.join(OUTDIR, "plots", "mean_quality_hist.png"),
+        os.path.join(OUTDIR, "summary", "summary_stats.txt"),
+        os.path.join(OUTDIR, "report", "report.md")
+
+rule nanoplot_qc:
+    # Run NanoPlot for long-read QC on the raw FASTQ.
+    input:
+        fastq=FASTQ
+    output:
+        html=os.path.join(OUTDIR, "nanoplot", "NanoPlot-report.html")
+    conda:
+        "workflow/envs/nanoplot.yml"
+    threads: 2
+    shell:
+        r"""
+        mkdir -p {OUTDIR}/nanoplot
+        NanoPlot --fastq {input.fastq} --outdir {OUTDIR}/nanoplot --threads {threads}
+        test -f {output.html}
+        """
+
+rule compute_read_metrics:
+    # Custom per-read metrics: GC%, read length, mean read quality.
+    input:
+        fastq=FASTQ
+    output:
+        csv=os.path.join(OUTDIR, "metrics", "read_metrics.csv")
+    conda:
+        "workflow/envs/python.yml"
+    shell:
+        r"""
+        mkdir -p {OUTDIR}/metrics
+        python workflow/scripts/compute_read_metrics.py --fastq {input.fastq} --out {output.csv}
+        """
+
+rule plot_metrics_and_stats:
+    # Generate distributions + summary stats.
+    input:
+        csv=os.path.join(OUTDIR, "metrics", "read_metrics.csv")
+    output:
+        gc=os.path.join(OUTDIR, "plots", "gc_content_hist.png"),
+        length=os.path.join(OUTDIR, "plots", "read_length_hist.png"),
+        qual=os.path.join(OUTDIR, "plots", "mean_quality_hist.png"),
+        summary=os.path.join(OUTDIR, "summary", "summary_stats.txt")
+    conda:
+        "workflow/envs/python.yml"
+    shell:
+        r"""
+        mkdir -p {OUTDIR}/plots {OUTDIR}/summary
+        python workflow/scripts/plot_metrics.py --csv {input.csv} --outdir {OUTDIR}
+        """
+
+rule make_report:
+    # Create a simple Markdown report.
+    input:
+        summary=os.path.join(OUTDIR, "summary", "summary_stats.txt")
+    output:
+        report=os.path.join(OUTDIR, "report", "report.md")
+    conda:
+        "workflow/envs/python.yml"
+    shell:
+        r"""
+        mkdir -p {OUTDIR}/report
+        python workflow/scripts/make_report.py --summary {input.summary} --out {output.report} --outdir {OUTDIR}
+        """
